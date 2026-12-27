@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pianizza — тренажёр чтения нот</title>
+  <link rel="icon" href="assets/logo.svg?v=86eebf87bfc1">
+  <link rel="stylesheet" href="styles.css?v=f4f1ee1d4182">
+  <script defer src="assets/glyphs.js?v=2e8b3d39986b"></script>
+  <script defer src="music.js?v=55ad3f842574"></script>
+  <script defer src="app.js?v=ec16bdd885cc"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="piano" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="2.5"/><path d="M9 5v8H6.5V5m11 0v8H15V5M8 13v6m8-3v3m0-6v3"/></symbol>
+    <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM17 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.3 9a2.8 2.8 0 1 1 4.2 2.4c-1 .6-1.5 1-1.5 2M12 16.7h.01"/></symbol>
+    <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15h8"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+    <symbol id="earlyIcon" viewBox="0 0 24 24"><path d="M3.3 10a9 9 0 1 1 1.8 8M3 5v5h5M12 7v5l-3 2"/></symbol>
+    <symbol id="exactIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.25"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+    <symbol id="lateIcon" viewBox="0 0 24 24"><path d="M20.7 10a9 9 0 1 0-1.8 8M21 5v5h-5M12 7v5l3 2"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 5a2 2 0 0 1 3-1.75l12 7a2 2 0 0 1 0 3.5l-12 7A2 2 0 0 1 5 19z"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></symbol>
+  </svg>
+
+  <main>
+    <header>
+      <h1><img src="assets/logo.svg?v=86eebf87bfc1" alt="" width="42" height="42">Pianizza</h1>
+      <nav aria-label="Устройства и помощь">
+        <button id="midi" type="button" aria-label="Подключить MIDI"><svg class="icon"><use href="#piano"/></svg><span>Подключить MIDI</span><strong aria-hidden="true">MIDI</strong></button>
+        <span class="divider"></span>
+        <button class="tool" id="toggleKeys" title="Экранная клавиатура" aria-label="Экранная клавиатура" aria-expanded="false" aria-controls="keys"><svg class="icon"><use href="#keyboard"/></svg></button>
+        <button class="tool" id="volume" title="Выключить звук" aria-label="Выключить звук"><svg class="icon"><use href="#sound"/></svg></button>
+        <button class="tool" id="guide" title="Как играть" aria-label="Как играть"><svg class="icon"><use href="#help"/></svg></button>
+      </nav>
+    </header>
+    <aside id="notice" role="status" hidden></aside>
+
+    <fieldset id="settings" class="panel" aria-label="Настройки тренировки">
+      <div class="row">
+        <div class="left tempo">
+          <label for="bpm">Темп</label>
+          <span class="quarter" aria-hidden="true"><svg data-glyph="note4"></svg> =</span>
+          <div class="stepper">
+            <button type="button" id="slower" aria-label="Уменьшить темп"><svg class="icon"><use href="#minus"/></svg></button>
+            <input id="bpm" type="number" min="20" max="300" step="1" value="120" required inputmode="numeric" aria-label="Темп в ударах в минуту">
+            <button type="button" id="faster" aria-label="Увеличить темп"><svg class="icon"><use href="#plus"/></svg></button>
+          </div>
+        </div>
+        <div class="right">
+          <span>Длительности</span>
+          <div class="choices" id="durations" role="group" aria-label="Длительности нот"></div>
+        </div>
+      </div>
+      <div class="row">
+        <label class="left clef">
+          <input type="checkbox" id="treble" checked><svg data-glyph="treble"></svg>Скрипичный ключ
+        </label>
+        <div class="right">
+          <span>Октавы</span>
+          <div class="choices" id="trebleOctaves" role="group" aria-label="Октавы скрипичного ключа"></div>
+        </div>
+      </div>
+      <div class="row">
+        <label class="left clef">
+          <input type="checkbox" id="bass" checked><svg data-glyph="bass"></svg>Басовый ключ
+        </label>
+        <div class="right">
+          <span>Октавы</span>
+          <div class="choices" id="bassOctaves" role="group" aria-label="Октавы басового ключа"></div>
+        </div>
+      </div>
+    </fieldset>
+
+    <section class="panel game" aria-label="Игровое поле">
+      <div class="scores" aria-label="Статистика">
+        <div class="score correct"><svg class="icon"><use href="#check"/></svg><span>Верно</span><b id="correct">0</b></div>
+        <div class="score wrong"><svg class="icon"><use href="#cross"/></svg><span>Ошибки</span><b id="wrong">0</b></div>
+        <div class="score early"><svg class="icon"><use href="#earlyIcon"/></svg><span>Рано</span><b id="early">0</b></div>
+        <div class="score exact"><svg class="icon"><use href="#exactIcon"/></svg><span>Вовремя</span><b id="exact">0</b></div>
+        <div class="score late"><svg class="icon"><use href="#lateIcon"/></svg><span>Поздно</span><b id="late">0</b></div>
+      </div>
+      <div class="stage">
+        <div class="notation">
+          <svg id="staff" role="img"></svg>
+          <div class="caption" aria-live="polite" aria-atomic="true">
+            <span id="name"></span>
+            <sup id="fraction"></sup>
+            <sub id="octave"></sub>
+          </div>
+        </div>
+        <div class="timeline" aria-label="Длительность в четвертях">
+          <div class="track"><div id="target"></div><div class="ticks"></div><div id="cursor"></div></div>
+          <div class="beats"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
+        </div>
+      </div>
+    </section>
+    <p id="validation" role="alert" hidden></p>
+    <div id="keys" hidden aria-label="Экранная клавиатура"></div>
+    <div class="controls">
+      <button id="start" type="button" aria-keyshortcuts="Enter" title="Старт (Enter)">
+        <svg class="icon"><use href="#play"/></svg><span>Старт</span>
+      </button>
+      <button id="playNote" type="button" aria-keyshortcuts="Space" title="Прослушать ноту (пробел)">
+        <svg class="icon" aria-hidden="true"><use href="#sound"/></svg>Play
+      </button>
+    </div>
+  </main>
+  <footer>&copy; 2026-2027 Sumin Alexey · Версия 1.0</footer>
+
+  <dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
+    <h2 id="welcomeTitle">Перед тренировкой</h2>
+    <div id="welcomeText">
+      <p id="chromeHint">Лучше всего использовать браузер Chrome, в других браузерах работа MIDI не гарантируется.</p>
+      <p>Рекомендуем заниматься с MIDI-клавиатурой.</p>
+      <p>Если при нажатии клавиш нет звука, проверьте в настройках браузера, разрешён ли сайту доступ к MIDI-устройствам и воспроизведение звука.</p>
+    </div>
+    <form method="dialog">
+      <button autofocus>Понятно</button>
+    </form>
+  </dialog>
+
+  <dialog id="instructions" aria-labelledby="helpTitle">
+    <button class="tool" id="close" aria-label="Закрыть"><svg class="icon"><use href="#cross"/></svg></button>
+    <h2 id="helpTitle">Как играть</h2>
+    <p>Выберите темп, длительности и октавы. Подключите MIDI-клавиатуру кнопкой вверху и разрешите браузеру доступ к ней.</p>
+    <p>Нажмите «Старт» или Enter. Попробуйте узнать ноту по её положению на стане. Через 2 секунды появится подсказка. Чтобы прослушать ноту, нажмите Play или пробел.</p>
+    <p>Сыграйте ноту в указанной октаве. Если поле подсветится красным, попробуйте ещё раз. Переход к следующей ноте занимает 1,5 секунды.</p>
+    <p>У каждой четвёртой ноты есть знак. Диез (♯) повышает ноту на полтона, бемоль (♭) понижает на полтона.</p>
+    <p>Держите клавишу, пока курсор не дойдёт до конца синей линии. Вся шкала — целая нота, каждое деление — четверть. Отпустите клавишу, чтобы перейти к следующей ноте. Допуск для точного попадания — 10% длительности, но не менее 40 мс.</p>
+    <h3>Без MIDI-клавиатуры</h3>
+    <p>Откройте экранные клавиши кнопкой <svg class="icon"><use href="#keyboard"/></svg> или используйте клавиатуру компьютера. Октава выбирается автоматически.</p>
+    <p>Белые клавиши — A S D F G H J, чёрные — W E T Y U. До♯ и Ре♭ играются одной клавишей W.</p>
+    <div class="mapping" aria-label="Клавиши от до до си"></div>
+    <p>Чтобы закончить тренировку, нажмите «Стоп» или Enter. При следующем старте счёт обнулится.</p>
+  </dialog>
+</body>
+</html>
