@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pianizza — тренажёр чтения нот</title>
   <link rel="icon" href="assets/logo.svg?v=86eebf87bfc1">
-  <link rel="stylesheet" href="styles.css?v=f4f1ee1d4182">
+  <link rel="stylesheet" href="styles.css?v=066d64641b59">
   <script defer src="assets/glyphs.js?v=2e8b3d39986b"></script>
-  <script defer src="music.js?v=55ad3f842574"></script>
-  <script defer src="app.js?v=ec16bdd885cc"></script>
+  <script defer src="music.js?v=7e16c892d3b9"></script>
+  <script defer src="app.js?v=229bfb5164f1"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -26,6 +26,7 @@
     <symbol id="lateIcon" viewBox="0 0 24 24"><path d="M20.7 10a9 9 0 1 0-1.8 8M21 5v5h-5M12 7v5l3 2"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 5a2 2 0 0 1 3-1.75l12 7a2 2 0 0 1 0 3.5l-12 7A2 2 0 0 1 5 19z"/></symbol>
     <symbol id="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></symbol>
+    <symbol id="repeatIcon" viewBox="0 0 24 24"><path d="M3 11V9a4 4 0 0 1 4-4h13m-4-4 4 4-4 4M21 13v2a4 4 0 0 1-4 4H4m4-4-4 4 4 4"/></symbol>
   </svg>
 
   <main>
@@ -86,14 +87,25 @@
         <div class="score late"><svg class="icon"><use href="#lateIcon"/></svg><span>Поздно</span><b id="late">0</b></div>
       </div>
       <div class="stage">
+        <div id="repeatCue" role="status" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#repeatIcon"/></svg>
+          <span></span>
+        </div>
         <div class="notation">
           <svg id="staff" role="img"></svg>
-          <div class="caption" aria-live="polite" aria-atomic="true">
-            <span id="name"></span>
-            <sup id="fraction"></sup>
-            <sub id="octave"></sub>
+          <div class="annotation">
+            <strong id="symbol"></strong>
+            <div class="caption" aria-live="polite" aria-atomic="true">
+              <span id="name"></span>
+              <sup id="fraction"></sup>
+              <span id="chordNotes"></span>
+              <sub id="octave"></sub>
+            </div>
           </div>
         </div>
+        <ol id="attempts" aria-label="Результаты повторов" hidden>
+          <li></li><li></li><li></li>
+        </ol>
         <div class="timeline" aria-label="Длительность в четвертях">
           <div class="track"><div id="target"></div><div class="ticks"></div><div id="cursor"></div></div>
           <div class="beats"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
@@ -104,14 +116,21 @@
     <div id="keys" hidden aria-label="Экранная клавиатура"></div>
     <div class="controls">
       <button id="start" type="button" aria-keyshortcuts="Enter" title="Старт (Enter)">
-        <svg class="icon"><use href="#play"/></svg><span>Старт</span>
+        <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Старт</span>
+        <kbd aria-hidden="true">Enter</kbd>
       </button>
       <button id="playNote" type="button" aria-keyshortcuts="Space" title="Прослушать ноту (пробел)">
-        <svg class="icon" aria-hidden="true"><use href="#sound"/></svg>Play
+        <svg class="icon" aria-hidden="true"><use href="#sound"/></svg>Прослушать
+        <kbd aria-hidden="true">Пробел</kbd>
+        <span class="preview-progress" aria-hidden="true"></span>
+      </button>
+      <button id="repeat" type="button" aria-pressed="false" title="Повторяй за мной — 3 раза">
+        <svg class="icon" aria-hidden="true"><use href="#repeatIcon"/></svg>
+        <span>Повтор ×3</span>
       </button>
     </div>
   </main>
-  <footer>&copy; 2026-2027 Sumin Alexey · Версия 1.1</footer>
+  <footer>&copy; 2026 Sumin Alexey · Версия 2.0 (28.12.2026)</footer>
 
   <dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
     <h2 id="welcomeTitle">Перед тренировкой</h2>
@@ -129,12 +148,21 @@
     <button class="tool" id="close" aria-label="Закрыть"><svg class="icon"><use href="#cross"/></svg></button>
     <h2 id="helpTitle">Как играть</h2>
     <p>Выберите темп, длительности и октавы. Подключите MIDI-клавиатуру кнопкой вверху и разрешите браузеру доступ к ней.</p>
-    <p>Нажмите «Старт» или Enter. Попробуйте узнать ноту по её положению на стане. Через 2 секунды появится подсказка. Чтобы прослушать ноту, нажмите Play или пробел.</p>
+    <p>Нажмите «Старт» или Enter. В скрипичном ключе играйте одну ноту, в басовом — трезвучие. Подсказка появится через 2 секунды.</p>
+    <p>Нажмите «Прослушать» или пробел, чтобы услышать ноту или аккорд в выбранном темпе. Повторное нажатие запускает пример сначала. Прослушивание не влияет на счёт.</p>
+    <h3>Повтор ×3</h3>
+    <p>Включите «Повтор ×3», чтобы сыграть каждое задание трижды. На этапе «Слушай» следите за курсором. Когда появится «Повтори», сыграйте сами. Пробел повторяет пример без расхода попытки.</p>
+    <p>Кружки показывают результат каждого повтора. Зелёный означает точное исполнение, оранжевый — ошибку в длительности, красный — неверную клавишу.</p>
+    <h3>Оценка игры</h3>
     <p>Сыграйте ноту в указанной октаве. Если поле подсветится красным, попробуйте ещё раз. Переход к следующей ноте занимает 1,5 секунды.</p>
-    <p>У каждой четвёртой ноты есть знак. Диез (♯) повышает ноту на полтона, бемоль (♭) понижает на полтона.</p>
-    <p>Держите клавишу, пока курсор не дойдёт до конца синей линии. Вся шкала — целая нота, каждое деление — четверть. Отпустите клавишу, чтобы перейти к следующей ноте. Допуск для точного попадания — 10% длительности, но не менее 40 мс.</p>
+    <p>У каждой четвёртой одиночной ноты есть знак. Диез (♯) повышает ноту на полтона, бемоль (♭) понижает на полтона.</p>
+    <p>Отпустите клавишу в конце синей линии. Допуск для точного попадания — 10% длительности, но не менее 40 мс. Вся шкала — целая нота, каждое деление — четверть. На отметке 4 тренажёр сам завершит ноту или аккорд и перейдёт к следующему заданию.</p>
+    <h3>Как взять аккорд</h3>
+    <p>Выбранная октава относится к нижней ноте. Нажмите три клавиши вместе или по очереди в любом порядке. Удерживайте зелёные ноты и отпустите лишние клавиши, чтобы запустить курсор.</p>
+    <p>Первое отпускание одной из трёх клавиш завершает отсчёт. Отпустите остальные для перехода дальше. Ошибки при сборке одного аккорда засчитываются только один раз.</p>
     <h3>Без MIDI-клавиатуры</h3>
     <p>Откройте экранные клавиши кнопкой <svg class="icon"><use href="#keyboard"/></svg> или используйте клавиатуру компьютера. Октава выбирается автоматически.</p>
+    <p>Чтобы собрать аккорд мышью, нажимайте экранные клавиши по очереди. Повторный щелчок отпускает клавишу.</p>
     <p>Белые клавиши — A S D F G H J, чёрные — W E T Y U. До♯ и Ре♭ играются одной клавишей W.</p>
     <div class="mapping" aria-label="Клавиши от до до си"></div>
     <p>Чтобы закончить тренировку, нажмите «Стоп» или Enter. При следующем старте счёт обнулится.</p>

@@ -4,9 +4,6 @@ services:
     ports:
       - "127.0.0.1:8173:80"
     volumes:
-      - ./index.html:/usr/share/nginx/html/index.html:ro
-      - ./styles.css:/usr/share/nginx/html/styles.css:ro
-      - ./music.js:/usr/share/nginx/html/music.js:ro
-      - ./app.js:/usr/share/nginx/html/app.js:ro
-      - ./assets:/usr/share/nginx/html/assets:ro
-      - ./tests:/usr/share/nginx/html/tests:ro
+      # Mount directories so editor saves that replace files remain visible to nginx.
+      - .:/srv/pianizza:ro
+      - ./nginx:/etc/nginx/conf.d:ro

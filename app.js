@@ -5,16 +5,36 @@ const settings = $("#settings");
 const bpm = $("#bpm");
 const keys = $("#keys");
 const cursor = $("#cursor");
+const annotation = $(".annotation");
 const caption = $(".caption");
 const transitionMs = 1500;
 const hintDelayMs = 2000;
 const playNoteButton = $("#playNote");
+const repeatButton = $("#repeat");
+const repeatCue = $("#repeatCue");
+const attempts = $("#attempts");
+const stage = $(".stage");
+const cues = {
+  ready: ["repeatIcon", "Приготовься"],
+  listen: ["sound", "Слушай"],
+  respond: ["piano", "Повтори"],
+  retry: ["cross", "Попробуй ещё"],
+  hold: ["exactIcon", "Держи"],
+  release: ["piano", "Отпусти остальные клавиши"],
+  exact: ["check", "Вовремя", "✓"],
+  early: ["earlyIcon", "Рано", "←"],
+  late: ["lateIcon", "Поздно", "→"],
+  wrong: ["cross", "С ошибкой", "×"]
+};
 const keyCodes = [..."ASDFGHJWETYU"].map(letter => "Key" + letter);
 const blackKeys = [0, 1, 3, 4, 5]; // Degree to the left of each black key.
 const keyOffsets = [...music.semitones, ...blackKeys.map(degree => music.semitones[degree] + 1)];
-const held = new Set();
+const held = new Map();
 let session = null;
+let repeat = null;
 let note;
+let pitches;
+let chord;
 let playing = null;
 let animationId;
 let noteFade = null;
@@ -69,15 +89,30 @@ function getSettings() {
   return error ? null : {durations, ranges, whole: music.wholeMs(+bpm.value)};
 }
 
+function resetChord() {
+  chord = note.tones ? {voices: new Map(), mistake: false, scored: false, finished: false} : null;
+}
+
 function showNote(next) {
   note = next;
+  const tones = note.tones || [note];
+  pitches = tones.map(music.pitch);
+  resetChord();
   caption.hidden = !!session;
   const anchor = music.drawStaff($("#staff"), note);
-  caption.style.left = anchor.x + "%";
-  caption.style.top = anchor.y + "%";
-  $("#name").textContent = music.noteName(note.degree, note.accidental);
+  annotation.style.left = anchor.x + "%";
+  annotation.style.setProperty("--anchor", anchor.y + "%");
+  annotation.classList.toggle("chord", !!chord);
+  $("#symbol").textContent = note.symbol || "";
+  $("#name").textContent = note.name || music.toneName(note);
+  $("#chordNotes").textContent = chord ? tones.map(music.toneName).join(" – ") : "";
+  for (const key of keys.children) {
+    if (chord) key.setAttribute("aria-pressed", "false");
+    else key.removeAttribute("aria-pressed");
+  }
+  const flats = tones.some(t => t.accidental < 0);
   blackKeys.forEach((degree, i) => {
-    keys.children[7 + i].firstChild.textContent = note.accidental < 0
+    keys.children[7 + i].firstChild.textContent = flats
       ? music.noteName(degree + 1, -1) : music.noteName(degree, 1);
   });
   $("#octave").textContent = music.octaveName(note.octave);
@@ -101,7 +136,8 @@ function preview() {
   const range = config.ranges.find(r => r.clef === note?.clef && r.octave === note.octave)
     || config.ranges.find(r => r.octave === 4) || config.ranges[0];
   const duration = config.durations.includes(note?.duration) ? note.duration : config.durations[0];
-  showNote({...range, degree: note?.degree ?? 4, duration});
+  showNote(range.clef === "bass" ? music.triad(note?.symbol || "C", range.octave, duration)
+    : {...range, degree: note?.degree ?? 4, duration});
   resetTimeline();
 }
 
@@ -115,14 +151,112 @@ $("#faster").onclick = () => adjustTempo(1);
 
 function nextNote() {
   const pick = list => list[Math.floor(Math.random() * list.length)];
+  const range = pick(session.ranges);
+  if (range.clef === "bass") {
+    showNote(music.triad(pick(music.chords), range.octave, pick(session.durations)));
+    return;
+  }
   const accidental = ++session.noteNumber % 4 === 0 ? pick([1, -1]) : 0;
-  showNote({...pick(session.ranges), degree: Math.floor(Math.random() * 7), duration: pick(session.durations), accidental});
+  showNote({...range, degree: Math.floor(Math.random() * 7), duration: pick(session.durations), accidental});
 }
 
 function noteReady() {
   resetTimeline();
   hintTimer = setTimeout(() => { caption.hidden = false; }, hintDelayMs);
+  if (repeatButton.getAttribute("aria-pressed") === "true") beginSeries();
 }
+
+function showPhase(phase) {
+  repeat.phase = phase;
+  stage.dataset.phase = phase;
+  const [icon, label] = cues[phase];
+  const silent = phase === "listen" && (!soundEnabled || !audio);
+  $("#repeatCue use").setAttribute("href", "#" + (silent ? "muted" : icon));
+  $("#repeatCue span").textContent = silent ? "Смотри" : label;
+  Array.from(attempts.children).forEach((item, i) => {
+    const result = repeat.results[i];
+    const current = i === repeat.results.length && (!repeat.result || phase === "release");
+    item.className = result || (current ? "current" : "");
+    item.textContent = result ? cues[result][2] : "";
+    item.title = (i + 1) + " из 3 · " + (result ? cues[result][1] : current ? "Сейчас" : "Впереди");
+    item.setAttribute("aria-label", item.title);
+  });
+  updatePlayButton();
+}
+
+function beginSeries() {
+  stopNoteExample();
+  clearHeld();
+  resetChord();
+  repeat = {results: []};
+  repeatCue.hidden = attempts.hidden = false;
+  showPhase("ready");
+  repeat.timer = setTimeout(demonstrate, 1000);
+}
+
+function endSeries() {
+  if (!repeat) return;
+  clearTimeout(repeat.timer);
+  repeat.demo?.cancel();
+  stopNoteExample();
+  repeat = null;
+  delete stage.dataset.phase;
+  repeatCue.hidden = attempts.hidden = true;
+}
+
+function demonstrate() {
+  clearTimeout(repeat.timer);
+  repeat.demo?.cancel();
+  // Replaying after a mistake must also release any latched wrong keys.
+  clearHeld();
+  repeat.result = null;
+  resetTimeline();
+  showPhase("listen");
+  if (document.hidden) return;
+  playExample();
+  // Keep the demonstration separate from the player's clock and score.
+  const demo = cursor.animate({left: ["0%", 100 / note.duration + "%"]}, session.whole / note.duration);
+  repeat.demo = demo;
+  demo.onfinish = () => {
+    if (repeat?.demo !== demo) return;
+    repeat.demo = null;
+    showPhase("respond");
+  };
+}
+
+function acceptsInput() {
+  return session && !noteFade && (!repeat || ["respond", "retry", "hold"].includes(repeat.phase));
+}
+
+function advanceExercise() {
+  if (!repeat) return changeNote();
+  clearHeld();
+  resetChord();
+  repeat.results.push(repeat.result);
+  showPhase(repeat.result);
+  if (repeat.results.length === attempts.children.length) {
+    changeNote();
+    return;
+  }
+  repeat.mistake = repeat.scored = false;
+  repeat.timer = setTimeout(demonstrate, transitionMs);
+}
+
+repeatButton.onclick = event => {
+  if (event.detail) repeatButton.blur();
+  const enabled = repeatButton.getAttribute("aria-pressed") !== "true";
+  repeatButton.setAttribute("aria-pressed", String(enabled));
+  if (!session || noteFade) return;
+  if (enabled) {
+    unlockAudio();
+    beginSeries();
+  } else {
+    const completed = !!repeat.result;
+    endSeries();
+    if (completed) changeNote();
+    else resetTimeline();
+  }
+};
 
 function stopNoteExample() {
   stopExample?.();
@@ -130,17 +264,35 @@ function stopNoteExample() {
 }
 
 function updatePlayButton() {
-  playNoteButton.disabled = !soundEnabled || !!noteFade || !!playing || $("#start").disabled;
-  playNoteButton.title = soundEnabled ? "Прослушать ноту (пробел)" : "Включите звук, чтобы прослушать ноту";
+  const holding = !!playing || !!chord?.voices.size || !!(session && chord?.finished);
+  repeatButton.disabled = holding || !!noteFade;
+  playNoteButton.disabled = !soundEnabled || !!noteFade || holding || !!repeat?.result || $("#start").disabled;
+  playNoteButton.title = soundEnabled ? (chord ? "Прослушать аккорд (пробел)" : "Прослушать ноту (пробел)")
+    : "Включите звук, чтобы прослушать задание";
 }
 
 playNoteButton.onclick = () => {
   unlockAudio();
-  stopNoteExample();
-  const pitch = music.midi(note.octave, note.degree, note.accidental);
-  const whole = session?.whole ?? music.wholeMs(+bpm.value);
-  stopExample = playTone(pitch, 88, whole / note.duration);
+  if (repeat) demonstrate();
+  else playExample();
 };
+
+function playExample() {
+  stopNoteExample();
+  if (!soundEnabled || !audio) return;
+  const whole = session?.whole ?? music.wholeMs(+bpm.value);
+  const duration = whole / note.duration;
+  const start = audio.currentTime;
+  const stops = pitches.map(pitch => playTone(pitch, 88, duration, start));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const progress = $(".preview-progress").animate(
+    {transform: [reduced ? "scaleX(1)" : "scaleX(0)", "scaleX(1)"]}, duration
+  );
+  stopExample = () => {
+    progress.cancel();
+    stops.forEach(stop => stop?.());
+  };
+}
 
 function fadeNotation(from, to, done, duration = transitionMs / 2) {
   const fade = $(".notation").animate({opacity: [from, to]}, {
@@ -157,6 +309,8 @@ function fadeNotation(from, to, done, duration = transitionMs / 2) {
 
 function changeNote() {
   clearTimeout(hintTimer);
+  repeatButton.disabled = true;
+  playNoteButton.disabled = true;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     // Keep the same pause without changing opacity.
     fadeNotation(1, 1, () => {
@@ -184,14 +338,13 @@ function unlockAudio() {
   if (audio.state === "suspended") audio.resume();
 }
 
-function playTone(number, velocity, durationMs) {
+function playTone(number, velocity, durationMs, start) {
   if (!soundEnabled || !audio) return;
-  return synthesizeTone(audio, number, velocity, durationMs);
+  return synthesizeTone(audio, number, velocity, durationMs, start);
 }
 
 // Schedule the example on the audio clock. Player notes end on key release.
-function synthesizeTone(context, number, velocity, durationMs) {
-  const now = context.currentTime;
+function synthesizeTone(context, number, velocity, durationMs, now = context.currentTime) {
   const example = durationMs != null;
   const seconds = example ? durationMs / 1000 : Infinity;
   const end = now + seconds;
@@ -236,26 +389,74 @@ function positionCursor(elapsed) {
   cursor.classList.toggle("over", ratio > 1);
 }
 
-function moveCursor() {
-  const elapsed = performance.now() - playing.start;
+function finishAtLimit() {
+  // Grade at the end of the scale even if the browser delivered the frame late.
+  finishTiming(session.whole);
+  clearHeld();
+  advanceExercise();
+}
+
+function moveCursor(time) {
+  const elapsed = time - playing.start;
+  if (elapsed >= session.whole) {
+    finishAtLimit();
+    return;
+  }
   positionCursor(elapsed);
-  if (elapsed <= session.whole) animationId = requestAnimationFrame(moveCursor);
+  animationId = requestAnimationFrame(moveCursor);
+}
+
+function markTone(number, active) {
+  $('#staff [data-pitch="' + number + '"]').classList.toggle("sounding", active);
+}
+
+function tryStartChord(time) {
+  if (playing || chord.finished || chord.voices.size !== pitches.length) return;
+  for (const number of held.values()) if (!pitches.includes(number)) return;
+  playing = {start: time};
+  gradePitch();
+  moveCursor(time);
+}
+
+function gradePitch() {
+  const attempt = repeat || chord;
+  if (!attempt?.scored) {
+    score(attempt?.mistake ? "wrong" : "correct");
+    if (attempt) attempt.scored = true;
+  }
+  if (repeat) showPhase("hold");
 }
 
 function press(id, number, velocity, time) {
-  if (!session || noteFade || held.has(id)) return;
-  held.add(id);
-  if (number !== music.midi(note.octave, note.degree, note.accidental)) {
-    score("wrong");
-    $(".stage").animate([{backgroundColor:"#ffdadc"}, {backgroundColor:"transparent"}], {duration:520});
+  if (!acceptsInput() || held.has(id)) return;
+  held.set(id, number);
+  if (chord?.finished) return;
+  if (!pitches.includes(number)) {
+    const attempt = repeat || chord;
+    if (!attempt) score("wrong");
+    else if (!attempt.scored) {
+      attempt.mistake = true;
+      if (repeat) showPhase("retry");
+    }
+    stage.animate([{backgroundColor:"#ffdadc"}, {backgroundColor:"transparent"}], {duration:520});
+    return;
+  }
+  if (chord) {
+    if (chord.voices.has(number)) return;
+    stopNoteExample();
+    chord.voices.set(number, playTone(number, velocity));
+    markTone(number, true);
+    if (repeat?.phase === "retry") showPhase("respond");
+    tryStartChord(time);
+    updatePlayButton();
     return;
   }
   if (playing) return;
   stopNoteExample();
   playing = {id, start: time, stop: playTone(number, velocity)};
   updatePlayButton();
-  score("correct");
-  moveCursor();
+  gradePitch();
+  moveCursor(time);
 }
 
 function silence() {
@@ -264,34 +465,93 @@ function silence() {
   playing = null;
 }
 
-function release(id, time) {
-  held.delete(id);
-  if (playing?.id !== id) return;
-  const elapsed = time - playing.start;
-  score(music.timing(elapsed, session.whole / note.duration));
+function finishTiming(elapsed) {
+  const timing = music.timing(elapsed, session.whole / note.duration);
+  score(timing);
+  if (repeat) repeat.result = repeat.mistake ? "wrong" : timing;
   silence();
   positionCursor(elapsed);
-  changeNote();
+}
+
+// Two devices can hold the same pitch. Only its last release stops the voice.
+function releaseVoice(number) {
+  if (!chord?.voices.has(number) || [...held.values()].includes(number)) return false;
+  chord.voices.get(number)?.();
+  chord.voices.delete(number);
+  markTone(number, false);
+  return true;
+}
+
+function release(id, time) {
+  // A key-up can arrive after the deadline but before the next animation frame.
+  if (playing && time - playing.start >= session.whole) {
+    finishAtLimit();
+    return;
+  }
+  const number = held.get(id);
+  if (!held.delete(id) || !session || noteFade) return;
+  if (!chord) {
+    if (playing?.id !== id) return;
+    finishTiming(time - playing.start);
+    advanceExercise();
+    return;
+  }
+
+  if (releaseVoice(number) && playing) {
+    finishTiming(time - playing.start);
+    chord.finished = true;
+    if (repeat && held.size) showPhase("release");
+  }
+  tryStartChord(time);
+  if (chord.finished && !held.size) advanceExercise();
+  updatePlayButton();
+}
+
+function stopChordAudio() {
+  if (!chord) return;
+  for (const [number, stop] of chord.voices) {
+    stop?.();
+    chord.voices.set(number, null);
+  }
+}
+
+function clearHeld(prefix = "") {
+  for (const [id, number] of held) {
+    if (!id.startsWith(prefix)) continue;
+    held.delete(id);
+    if (releaseVoice(number) || playing?.id === id) silence();
+  }
+  if (!prefix || prefix === "local") {
+    for (const key of keys.querySelectorAll(".pressed")) {
+      key.classList.remove("pressed");
+      if (chord) key.setAttribute("aria-pressed", "false");
+    }
+  }
 }
 
 function clearInput(prefix = "") {
-  for (const id of held) if (id.startsWith(prefix)) held.delete(id);
-  if (playing?.id.startsWith(prefix)) {
-    silence();
+  // Losing a device or focus cancels the attempt without grading a key release.
+  clearHeld(prefix);
+  if (!session || noteFade || playing) return;
+  if (chord?.finished) {
+    if (!held.size) advanceExercise();
+  } else if (acceptsInput()) {
     resetTimeline();
+    if (repeat?.phase === "hold") showPhase("respond");
+    if (chord) tryStartChord(performance.now());
   }
-  if (!prefix || prefix === "local") keys.querySelectorAll(".pressed").forEach(k => k.classList.remove("pressed"));
 }
 
 function toggleGame() {
   stopNoteExample();
   if (session) {
+    endSeries();
     clearTimeout(hintTimer);
     caption.hidden = false;
     noteFade?.cancel();
     noteFade = null;
-    clearInput();
     session = null;
+    clearInput();
     resetTimeline();
   } else {
     const config = getSettings();
@@ -315,6 +575,7 @@ $("#volume").onclick = () => {
   if (soundEnabled) unlockAudio();
   else {
     stopNoteExample();
+    stopChordAudio();
     if (playing) {
       playing.stop?.();
       playing.stop = null;
@@ -323,6 +584,10 @@ $("#volume").onclick = () => {
   $("#volume use").setAttribute("href", soundEnabled ? "#sound" : "#muted");
   $("#volume").title = soundEnabled ? "Выключить звук" : "Включить звук";
   $("#volume").setAttribute("aria-label", $("#volume").title);
+  if (repeat?.phase === "listen") {
+    if (soundEnabled) demonstrate();
+    else showPhase("listen");
+  }
   updatePlayButton();
 };
 
@@ -381,17 +646,23 @@ if (navigator.requestMIDIAccess && navigator.permissions) {
   }).catch(() => {});
 }
 
+function updateLocalKey(i) {
+  const active = [...held].some(([id, number]) => id.startsWith("local:") && number % 12 === keyOffsets[i]);
+  keys.children[i].classList.toggle("pressed", active);
+  if (chord) keys.children[i].setAttribute("aria-pressed", String(active));
+}
 function localPress(i, id, event) {
-  if (!session || noteFade) return;
-  keys.children[i].classList.add("pressed");
-  // B sharp and C flat sound in the neighbouring octave.
-  const pitch = music.midi(note.octave, note.degree, note.accidental);
-  press(id, pitch - pitch % 12 + keyOffsets[i], 96, event.timeStamp);
+  if (!acceptsInput()) return;
+  // One row of keys covers the whole chord, even when it crosses C.
+  const number = pitches.find(p => p % 12 === keyOffsets[i]) ?? pitches[0] - pitches[0] % 12 + keyOffsets[i];
+  press(id, number, 96, event.timeStamp);
+  updateLocalKey(i);
 }
 function localRelease(i, id, event) {
-  keys.children[i].classList.remove("pressed");
   release(id, event.timeStamp);
+  updateLocalKey(i);
 }
+const keyMapping = $("#instructions .mapping");
 keyCodes.forEach((code, i) => {
   const button = document.createElement("button");
   const black = i >= 7;
@@ -400,23 +671,36 @@ keyCodes.forEach((code, i) => {
   button.innerHTML = '<span>' + label + '</span><kbd>' + code.slice(-1) + '</kbd>';
   if (black) button.className = "black";
   button.style.gridColumn = (degree * 2 + (black ? 2 : 1)) + " / span 2";
+  let pressedChord;
   button.onpointerdown = e => {
-    if (e.button !== 0) return;
+    pressedChord = acceptsInput() || chord?.finished ? chord : null;
+    if (e.button !== 0 || chord) return;
     button.setPointerCapture(e.pointerId);
     localPress(i, "local:pointer:" + e.pointerId, e);
   };
-  button.onpointerup = e => localRelease(i, "local:pointer:" + e.pointerId, e);
+  button.onpointerup = e => {
+    if (!chord) localRelease(i, "local:pointer:" + e.pointerId, e);
+  };
+  button.onclick = e => {
+    // A long press can outlive the exercise that received the pointer-down.
+    if (!chord || (e.detail && pressedChord !== chord)) return;
+    const id = "local:latch:" + i;
+    if (held.has(id)) localRelease(i, id, e);
+    else localPress(i, id, e);
+  };
   button.onlostpointercapture = e => {
+    if (chord) return;
     const id = "local:pointer:" + e.pointerId;
     if (held.has(id)) clearInput(id);
-    button.classList.remove("pressed");
+    updateLocalKey(i);
   };
   keys.append(button);
+  if (!keyMapping) return;
   const hint = document.createElement("div");
   hint.className = button.className;
   hint.style.gridColumn = button.style.gridColumn;
   hint.innerHTML = button.innerHTML;
-  $(".mapping").append(hint);
+  keyMapping.append(hint);
 });
 
 $("#toggleKeys").onclick = () => {
@@ -447,7 +731,7 @@ window.addEventListener("keydown", e => {
   const space = e.code === "Space";
   if (space || e.code === "Enter" || e.code === "NumpadEnter") {
     if (space && e.target.matches("input")) return;
-    if (!space && e.target.matches("nav button, .stepper button")) return;
+    if (!space && e.target.matches("nav button, .stepper button, #repeat")) return;
     e.preventDefault();
     if (!e.repeat) (space ? playNoteButton : $("#start")).click();
     return;
@@ -463,9 +747,13 @@ window.addEventListener("keyup", e => {
 window.addEventListener("blur", () => clearInput("local"));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    if (repeat?.demo) {
+      repeat.demo.cancel();
+      repeat.demo = null;
+    }
     stopNoteExample();
     clearInput();
-  }
+  } else if (repeat?.phase === "listen") demonstrate();
 });
 preview();
 $("#chromeHint").hidden = isChrome(navigator);

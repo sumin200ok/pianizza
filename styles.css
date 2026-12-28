@@ -80,9 +80,35 @@ nav { gap: 6px }
 .exact { --accent: #8eb3ff }
 .correct svg, .wrong svg { border: 2px solid currentColor; border-radius: 50%; width: 21px; height: 21px; padding: 1px; stroke-width: 2.8 }
 .stage { padding: clamp(12px, 2.6vh, 30px) 5.3% clamp(20px, 3.2vh, 32px); text-align: center }
+#repeatCue, #attempts { display: flex; justify-content: center; align-items: center; gap: 8px }
+#repeatCue { font-weight: 650; color: var(--cue, var(--blue)); margin-bottom: 5px }
+#repeatCue .icon { width: 20px; height: 20px }
+.stage[data-phase=listen] { --cue: #8052cf }
+.stage[data-phase=hold], .stage[data-phase=exact] { --cue: #0c8b62 }
+.stage[data-phase=retry], .stage[data-phase=wrong] { --cue: #c83d54 }
+.stage[data-phase=early], .stage[data-phase=late] { --cue: #aa6100 }
+.stage[data-phase=listen] #staff > g, .stage[data-phase=hold] #staff > g,
+.stage[data-phase=listen] #target { fill: var(--cue); background: var(--cue) }
+#attempts { list-style: none; padding: 0; margin: 6px 0 0; gap: 10px }
+#attempts li { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e6ebf6; color: white; font: bold 13px/1 system-ui }
+#attempts .current { background: var(--blue); border: 3px solid white; box-shadow: 0 0 0 2px var(--blue) }
+#attempts .exact { background: #0c996b }
+#attempts .early, #attempts .late { background: #cd7300 }
+#attempts .wrong { background: #da4359 }
+#attempts:not([hidden]) + .timeline { margin-top: 20px }
 .notation { position: relative; margin: auto; width: min(100%, clamp(395px, 57vh, 535px)) }
 #staff { display: block; width: 100%; aspect-ratio: 2.5; fill: var(--ink) }
-.caption { position: absolute; transform: translateY(-50%); padding-left: 7px; display: grid; grid-template-columns: max-content max-content; grid-template-rows: 1fr 1fr; align-items: center; gap: 2px 6px; white-space: nowrap; text-align: left; line-height: 1.1 }
+.annotation { position: absolute; top: var(--anchor); transform: translateY(-50%); padding-left: 7px; display: flex; align-items: center; white-space: nowrap; text-align: left; line-height: 1.1 }
+.caption { display: grid; grid-template-columns: max-content max-content; grid-template-rows: 1fr 1fr; align-items: center; gap: 2px 6px }
+#staff .sounding { fill: #0c996b }
+#symbol:empty, #chordNotes:empty { display: none }
+#symbol { font-size: 2.1rem; letter-spacing: -.04em; font-weight: 700; margin-right: 14px }
+.chord .caption { grid-template-rows: auto auto auto; row-gap: 4px; border-left: 1px solid var(--border); padding-left: 14px }
+.chord #name { grid-row: 1; font-size: 1.125rem }
+.chord #fraction { font-size: .875rem }
+#chordNotes, .chord #octave { grid-column: 1 / -1 }
+#chordNotes { font-size: 1rem; color: #435372 }
+.chord #octave { font-size: .8125rem }
 #name { grid-row: 1 / 3; font-size: clamp(1.5rem, 3.4vh, 1.9rem); font-weight: 600; letter-spacing: -.03em }
 #fraction { color: #315fe6; font-size: 1rem; font-weight: 600 }
 #octave { font-size: .875rem; color: #697792 }
@@ -97,8 +123,14 @@ nav { gap: 6px }
 .beats span { width: 16px; margin-inline: -8px }
 .controls { display: flex; justify-content: center; gap: 12px; margin-top: clamp(18px, 3vh, 30px) }
 .controls button { display: flex; align-items: center; gap: 10px; justify-content: center; height: clamp(52px, 7vh, 60px); border-radius: 15px; font-weight: 650; font-size: 1.2rem }
-#start { width: 246px; background: var(--blue); color: white; box-shadow: 0 6px 15px #325bec30, inset 0 -2px 0 #183a931c }
-#playNote { width: 128px; background: white; color: var(--blue); border: 1px solid var(--border); box-shadow: 0 3px 8px #18316e0a }
+#start { width: 204px }
+#repeat { width: 152px; font-size: 1rem; border: 1px solid var(--border); background: white; color: #53617b; white-space: nowrap }
+#repeat[aria-pressed=true] { color: white; background: #2857df; border-color: #2857df }
+#repeat .icon { width: 20px; height: 20px }
+#playNote { position: relative; overflow: hidden; width: 268px; color: #2857df; background: white; border: 1px solid #aac0ff; box-shadow: 0 3px 8px #18316e0a }
+#start, .running #playNote { background: var(--blue); color: white; border-color: var(--blue); box-shadow: 0 6px 15px #325bec30, inset 0 -2px 0 #183a931c }
+.controls kbd { font-size: .75rem; color: inherit; margin-left: 4px; padding: 2px 7px; border: 1px solid; border-radius: 6px; opacity: .8 }
+.preview-progress { position: absolute; inset: auto 0 0; height: 4px; background: currentColor; transform-origin: left; transform: scaleX(0) }
 .controls button:disabled { opacity: .5 }
 .controls button:enabled:active { transform: translateY(1px) }
 .running #start { background: #253352; box-shadow: 0 5px 15px #1a284426 }
@@ -121,8 +153,9 @@ dialog p .icon { vertical-align: middle }
 @media (hover: hover) {
   .tool:hover, .stepper button:hover:enabled { color: #224bcc; background: #e7edfc }
   #midi:hover, .choice:has(:enabled):hover span { border-color: #94aef4; color: #244ed4 }
-  #start:enabled:hover { background: #2854e8 }
-  #playNote:enabled:hover { background: var(--soft); border-color: #94aef4 }
+  #playNote:enabled:hover, #repeat[aria-pressed=false]:enabled:hover { background: var(--soft); border-color: #94aef4 }
+  #repeat[aria-pressed=true]:enabled:hover { background: #2048c2 }
+  #start:enabled:hover, .running #playNote:enabled:hover { background: #2854e8 }
   .running #start:enabled:hover { background: #17213d }
 }
 @media (max-width: 950px) {
@@ -173,7 +206,12 @@ dialog p .icon { vertical-align: middle }
   .score span { grid-area: label }
   .scores { min-height: 64px }
   .stage { padding: 12px 6% 14px }
-  .caption { gap: 2px 4px; padding-left: 5px }
+  .annotation { padding-left: 5px }
+  .caption { gap: 2px 4px }
+  #symbol { font-size: 1.625rem; margin-right: 8px }
+  .chord .caption { padding-left: 8px }
+  .chord #name { font-size: 1rem }
+  #chordNotes { font-size: .875rem }
   #name { font-size: 1.375rem }
   #fraction { font-size: .875rem }
   #octave { font-size: .8125rem }
@@ -181,13 +219,28 @@ dialog p .icon { vertical-align: middle }
   .track { height: 10px }
   .beats { margin-top: 7px }
   .controls { margin-top: 16px }
-  .controls button { height: 50px }
-  #start { width: 210px }
-  #playNote { width: 112px }
+  .controls button { height: 50px; font-size: 1.0625rem; gap: 7px }
   dialog { padding: 22px }
 }
+@media (max-width: 670px) {
+  .controls kbd { display: none }
+  .controls { gap: 8px }
+  .controls button, #repeat { font-size: 1rem; gap: 6px }
+  #start { width: 130px }
+  #playNote { width: 174px }
+  #repeat { width: 144px }
+}
 @media (max-width: 480px) {
+  .controls { gap: 6px }
+  .controls button, #repeat { font-size: .875rem; gap: 4px; border-radius: 12px }
+  .controls .icon, #repeat .icon { width: 17px; height: 17px }
+  #repeatCue { font-size: .9375rem }
   .notation { left: -5% }
+  .annotation.chord { top: clamp(30px, var(--anchor), 100% - 30px) }
+  .chord #name { font-size: .875rem }
+  .chord #fraction, .chord #octave, #chordNotes { font-size: .75rem }
+  #symbol { font-size: 1.375rem; margin-right: 6px }
+  .chord .caption { padding-left: 6px }
   #name { font-size: 1.25rem }
   #octave { font-size: .75rem }
   #midi span { display: none }
@@ -196,6 +249,10 @@ dialog p .icon { vertical-align: middle }
   #midi svg { width: 19px }
 }
 @media (max-width: 380px) {
+  .controls #start .icon, .controls #playNote .icon { display: none }
+  #start { width: 82px }
+  #playNote { width: 122px }
+  #repeat { width: 120px }
   .notation { max-width: 89%; margin-inline: 0; left: -4% }
 }
 @media (max-width: 350px) {

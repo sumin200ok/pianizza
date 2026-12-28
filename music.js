@@ -10,6 +10,24 @@ const music = (() => {
   const noteName = (degree, accidental = 0) => names[degree] + (accidental > 0 ? "♯" : accidental < 0 ? "♭" : "");
   const fraction = duration => duration === 1 ? "1" : "1/" + duration;
   const wholeMs = bpm => 240000 / bpm;
+  const chords = ["C", "F", "G", "Am", "Dm", "Em", "D", "A", "E", "Cm", "Gm", "Fm"];
+  const pitch = tone => midi(tone.octave, tone.degree, tone.accidental);
+  const toneName = tone => noteName(tone.degree, tone.accidental);
+
+  function triad(symbol, octave, duration) {
+    const root = "CDEFGAB".indexOf(symbol[0]);
+    const minor = symbol.endsWith("m");
+    // Spell by diatonic thirds first, then adjust the pitch (e.g. C minor uses E♭).
+    const tones = [0, minor ? 3 : 4, 7].map((interval, i) => {
+      const step = root + i * 2;
+      const degree = step % 7;
+      const register = octave + Math.floor(step / 7);
+      const accidental = midi(octave, root) + interval - midi(register, degree);
+      return {octave: register, degree, accidental};
+    });
+    const name = names[root] + (minor ? " минор" : " мажор");
+    return {clef: "bass", octave, duration, symbol, name, tones};
+  }
 
   function timing(elapsed, expected) {
     const tolerance = Math.max(40, expected * 0.1);
@@ -29,12 +47,18 @@ const music = (() => {
     return lines;
   }
 
-  function drawStaff(svg, {clef, octave, degree, duration, accidental = 0}) {
-    const step = position(clef, octave, degree);
-    const y = -125 * step;
-    // Leave room for the tall ascender of the flat and both ends of the sharp.
-    const top = Math.min(-1000, y - (accidental ? 500 : 245));
-    const bottom = Math.max(1000, y + (accidental > 0 ? 410 : 245));
+  function drawStaff(svg, note) {
+    const {clef, octave, duration} = note;
+    const tones = note.tones || [note];
+    const steps = tones.map(t => position(clef, t.octave, t.degree));
+    const ys = steps.map(step => -125 * step);
+    const low = ys[0], high = ys.at(-1);
+    const y = (low + high) / 2;
+    const up = y > 0;
+    const end = up ? Math.min(0, high - 875) : Math.max(0, low + 875);
+    const stemEnd = duration === 1 ? 0 : end;
+    const top = Math.min(-1000, stemEnd - 35, ...tones.map((t, i) => ys[i] - (t.accidental ? 500 : 245)));
+    const bottom = Math.max(1000, stemEnd + 35, ...tones.map((t, i) => ys[i] + (t.accidental > 0 ? 410 : 245)));
     const width = (bottom - top) * 2.5;
     const left = -width / 2 + 20;
     const path = (key, x, y) => '<path transform="translate(' + x + ' ' + y + ')" d="' + glyphs[key] + '"/>';
@@ -43,32 +67,31 @@ const music = (() => {
     svg.setAttribute("viewBox", [left - 20, top, width, bottom - top].join(" "));
     svg.setAttribute("aria-label", [
       clef === "treble" ? "Скрипичный ключ" : "Басовый ключ",
-      noteName(degree, accidental), octaveName(octave), fraction(duration)
-    ].join(", "));
+      note.symbol, tones.map(toneName).join(" – "), octaveName(octave), fraction(duration)
+    ].filter(Boolean).join(", "));
     const head = duration === 1 ? "whole" : duration === 2 ? "half" : "black";
     const halfWidth = head === "whole" ? 211 : 147.5;
     // End the staff just beyond the head, leaving room for upward flags.
     const noteX = -width * 0.10;
-    const right = noteX + (step < 0 && duration >= 8 ? 420 : halfWidth + 110);
+    const right = noteX + (up && duration >= 8 ? 420 : halfWidth + 110);
     const parts = [];
     for (let i = -2; i <= 2; i++) parts.push(line(left, i * 250, right - left, 14));
     parts.push(path(clef, left + 190, clef === "treble" ? 250 : -250));
     const ledgerWidth = 2 * halfWidth + 200;
-    for (const n of ledgerLines(step)) parts.push(line(noteX - ledgerWidth / 2, -125 * n, ledgerWidth, 22));
+    for (const n of new Set(steps.flatMap(ledgerLines))) parts.push(line(noteX - ledgerWidth / 2, -125 * n, ledgerWidth, 22));
     parts.push('<g fill="var(--blue)" transform="translate(' + noteX + ' 0)">');
-    if (accidental) {
-      const gap = Math.abs(step) >= 6 ? 150 : 75;
-      const sign = accidental > 0 ? "sharp" : "flat";
-      const signWidth = accidental > 0 ? 249 : 226;
-      parts.push(path(sign, -halfWidth - gap - signWidth, y));
-    }
-    parts.push(path(head, -halfWidth, y));
+    tones.forEach((tone, i) => {
+      parts.push('<g data-pitch="' + pitch(tone) + '">');
+      if (tone.accidental) {
+        const gap = Math.abs(steps[i]) >= 6 ? 150 : 75;
+        const sharp = tone.accidental > 0;
+        parts.push(path(sharp ? "sharp" : "flat", -halfWidth - gap - (sharp ? 249 : 226), ys[i]));
+      }
+      parts.push(path(head, -halfWidth, ys[i]), "</g>");
+    });
     if (duration !== 1) {
-      const up = step < 0;
       const x = up ? halfWidth - 30 : -halfWidth;
-      // Stems on distant ledger lines reach at least the middle line.
-      const end = up ? Math.min(0, y - 875) : Math.max(0, y + 875);
-      const join = y + (up ? -42 : 42);
+      const join = up ? low - 42 : high + 42;
       parts.push('<rect x="' + x + '" y="' + Math.min(join, end) + '" width="30" height="' + Math.abs(join - end) + '"/>');
       if (duration >= 8) {
         const flag = (duration === 8 ? "eighth" : "sixteenth") + (up ? "Up" : "Down");
@@ -92,5 +115,6 @@ const music = (() => {
     svg.setAttribute("aria-hidden", "true");
     svg.innerHTML = '<path fill="currentColor" d="' + glyphs[key] + '"/>';
   }
-  return { names, semitones, noteName, octaves, octaveName, clefs, midi, fraction, wholeMs, timing, position, ledgerLines, drawStaff, drawIcon };
+  return { names, semitones, noteName, octaves, octaveName, clefs, midi, fraction, wholeMs, timing, position, ledgerLines, drawStaff, drawIcon,
+    chords, triad, pitch, toneName };
 })();
