@@ -23,7 +23,9 @@ window.addEventListener("load", async () => {
     verify(!frame.isChrome({userAgent: "Firefox/130.0"}), "Firefox");
     get("#welcome button").click();
     verify(!get("#welcome").open && !get("#settings").disabled, "Закрытие без старта игры");
-    verify(get("#octave").textContent === "первая октава", "Октава в предпросмотре");
+    verify(get("#octave").textContent === "первая", "Короткая подпись октавы в скрипичном ключе");
+    const keyHint = get("#keyHint");
+    verify(keyHint.children.length === 12 && keyHint.querySelectorAll(".black").length === 5, "На схеме одна октава");
     verify(music.octaveName(1) === "контроктава", "Подпись контроктавы");
 
     const iframe = document.querySelector("iframe");
@@ -39,7 +41,7 @@ window.addEventListener("load", async () => {
         && get("#repeat").scrollWidth <= get("#repeat").clientWidth, "Кнопки тренировки помещаются при ширине " + width);
       for (const [clef, octave, degree, duration, accidental] of [
         ["treble", 4, 4, 16, 1], ["bass", 2, 4, 8, -1],
-        ["bass", 1, 0, 1, 0], ["treble", 6, 6, 2, 0]
+        ["bass", 1, 0, 1, 0], ["treble", 6, 6, 2, 0], ["treble", 3, 0, 8, -1]
       ]) {
         frame.showNote({clef, octave, degree, duration, accidental});
         const head = get("#staff g").querySelectorAll("path")[accidental ? 1 : 0].getBoundingClientRect();
@@ -48,12 +50,24 @@ window.addEventListener("load", async () => {
         const lower = get("#octave").getBoundingClientRect();
         const middle = (name.top + name.bottom) / 2;
         const context = [width, clef, octave, degree].join(" ");
-        verify(name.left > head.right && Math.abs(middle - (head.top + head.bottom) / 2) < 1, context + " подпись у ноты");
-        verify(upper.top < middle && lower.top > middle && upper.left > name.right && lower.left > name.right, context + " индексы");
+        const diagram = keyHint.getBoundingClientRect();
+        const field = get(".stage").getBoundingClientRect();
+        if (clef === "treble") {
+          verify(name.left > head.right && name.bottom <= upper.top && upper.bottom <= lower.top
+            && name.left === upper.left && name.left === lower.left, context + " три строки подсказки");
+          verify(diagram.left > Math.max(name.right, upper.right, lower.right) && diagram.width > 0
+            && diagram.right <= field.right && Math.min(name.top, diagram.top) >= field.top
+            && Math.max(lower.bottom, diagram.bottom) < get(".timeline").getBoundingClientRect().top,
+            context + " схема справа от текста в пределах поля");
+        } else {
+          verify(name.left > head.right && Math.abs(middle - (head.top + head.bottom) / 2) < 1, context + " подпись у ноты");
+          verify(upper.top < middle && lower.top > middle && upper.left > name.right && lower.left > name.right, context + " индексы");
+        }
         verify(lower.right <= get(".stage").getBoundingClientRect().right && lower.bottom < get(".timeline").getBoundingClientRect().top, context + " видимость октавы");
       }
       for (const [symbol, octave] of [["Gm", 2], ["Fm", 1], ["Am", 4], ["D", 3]]) {
         frame.showNote(music.triad(symbol, octave, 16));
+        verify(!keyHint.getClientRects().length, "Подсказка аккорда без схемы клавиш");
         const label = get(".annotation").getBoundingClientRect();
         const field = get(".stage").getBoundingClientRect();
         verify(label.left > get("#staff [data-pitch]").getBoundingClientRect().right && label.right <= field.right
@@ -62,6 +76,16 @@ window.addEventListener("load", async () => {
       }
     }
     iframe.width = originalWidth;
+    for (const [degree, semitone] of [0, 2, 4, 5, 7, 9, 11].entries()) {
+      for (const accidental of [-1, 0, 1]) {
+        frame.showNote({clef: "treble", octave: 4, degree, duration: 4, accidental});
+        const targets = keyHint.querySelectorAll(".target-key");
+        const pitchClass = (semitone + accidental + 12) % 12;
+        const index = [0, 7, 1, 8, 2, 3, 9, 4, 10, 5, 11, 6][pitchClass];
+        verify(targets.length === 1 && targets[0] === keyHint.children[index],
+          "Клавиша для " + music.noteName(degree, accidental));
+      }
+    }
     frame.showNote({clef: "treble", octave: 4, degree: 4, duration: 4});
 
     verify(music.midi(4, 0) === 60 && music.midi(4, 5) === 69, "До и ля первой октавы");
@@ -233,12 +257,14 @@ window.addEventListener("load", async () => {
     verify(score("exact") === 1 && get("#cursor").style.left === "0%", "Note On с нулевой скоростью");
     verify(examples.length === 2 && !play.disabled, "После смены ноты прослушивание доступно без автовоспроизведения");
     await new Promise(resolve => setTimeout(resolve, 1700));
-    verify(caption.hidden, "Подсказка не появляется раньше времени");
+    verify(caption.hidden && !keyHint.getClientRects().length, "Текст и схема не появляются раньше времени");
     await new Promise(resolve => setTimeout(resolve, 400));
-    verify(!caption.hidden, "Подпись видна через 2 секунды после перехода");
+    verify(!caption.hidden && keyHint.getClientRects().length, "Подпись и схема видны через 2 секунды после перехода");
     verify(examples.length === 2 && !progress(), "Подсказка не запускает воспроизведение");
     send(0x90, 60, 90, 2000);
+    verify(keyHint.classList.contains("sounding"), "Схема отмечает верное нажатие");
     send(0x80, 60, 0, 2180);
+    verify(!keyHint.classList.contains("sounding"), "При отпускании подсветка возвращается к исходной");
     await finishChange();
     send(0x90, 60, 90, 3000);
     send(0x80, 60, 0, 3800);
@@ -248,6 +274,7 @@ window.addEventListener("load", async () => {
     play.click();
     verify(examples.at(-1).pitch === 61, "Высота примера с диезом");
     send(0x90, 60, 90, 4000);
+    verify(!keyHint.classList.contains("sounding"), "Неверная клавиша не меняет цвет подсказки");
     send(0x80, 60, 0, 4100);
     verify(score("wrong") === 2 && get("#name").textContent === "До♯", "Ошибка не сдвигает четвёртую ноту");
     send(0x90, 61, 90, 4200);
@@ -543,6 +570,7 @@ window.addEventListener("load", async () => {
     frame.Math.random = () => nextTreble.shift() ?? 0;
     await waitPhase("respond");
     down(60, 4000);
+    verify(keyHint.getClientRects().length && keyHint.classList.contains("sounding"), "Подсветка клавиши в режиме повтора");
     up(60, 4200);
     verify(!currentFade() && phase() === "exact" && score("exact") === 1
       && !caption.hidden && !score("late"), "Та же нота и точная длительность на втором повторе");

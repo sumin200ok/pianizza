@@ -7,6 +7,7 @@ const keys = $("#keys");
 const cursor = $("#cursor");
 const annotation = $(".annotation");
 const caption = $(".caption");
+const keyHint = $("#keyHint");
 const transitionMs = 1500;
 const hintDelayMs = 2000;
 const playNoteButton = $("#playNote");
@@ -103,6 +104,10 @@ function showNote(next) {
   annotation.style.left = anchor.x + "%";
   annotation.style.setProperty("--anchor", anchor.y + "%");
   annotation.classList.toggle("chord", !!chord);
+  const treble = note.clef === "treble";
+  annotation.classList.toggle("treble", treble);
+  keyHint.querySelector(".target-key")?.classList.remove("target-key");
+  if (treble) keyHint.children[keyOffsets.indexOf(pitches[0] % 12)].classList.add("target-key");
   $("#symbol").textContent = note.symbol || "";
   $("#name").textContent = note.name || music.toneName(note);
   $("#chordNotes").textContent = chord ? tones.map(music.toneName).join(" – ") : "";
@@ -115,7 +120,7 @@ function showNote(next) {
     keys.children[7 + i].firstChild.textContent = flats
       ? music.noteName(degree + 1, -1) : music.noteName(degree, 1);
   });
-  $("#octave").textContent = music.octaveName(note.octave);
+  $("#octave").textContent = treble ? music.octaves[note.octave].toLowerCase() : music.octaveName(note.octave);
   $("#fraction").textContent = music.fraction(note.duration);
 }
 
@@ -454,6 +459,7 @@ function press(id, number, velocity, time) {
   if (playing) return;
   stopNoteExample();
   playing = {id, start: time, stop: playTone(number, velocity)};
+  keyHint.classList.add("sounding");
   updatePlayButton();
   gradePitch();
   moveCursor(time);
@@ -461,6 +467,7 @@ function press(id, number, velocity, time) {
 
 function silence() {
   cancelAnimationFrame(animationId);
+  keyHint.classList.remove("sounding");
   playing?.stop?.();
   playing = null;
 }
@@ -667,6 +674,15 @@ keyCodes.forEach((code, i) => {
   const button = document.createElement("button");
   const black = i >= 7;
   const degree = black ? blackKeys[i - 7] : i;
+  // Draw the five black keys over the seven white keys in the same order as the input keys.
+  const rect = document.createElementNS(keyHint.namespaceURI, "rect");
+  rect.setAttribute("x", 1 + degree * 18 + (black ? 12 : 0));
+  rect.setAttribute("y", 1);
+  rect.setAttribute("width", black ? 12 : 18);
+  rect.setAttribute("height", black ? 38 : 62);
+  rect.setAttribute("rx", 2);
+  if (black) rect.classList.add("black");
+  keyHint.append(rect);
   const label = music.noteName(degree, black ? 1 : 0);
   button.innerHTML = '<span>' + label + '</span><kbd>' + code.slice(-1) + '</kbd>';
   if (black) button.className = "black";

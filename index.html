@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pianizza — тренажёр чтения нот</title>
   <link rel="icon" href="assets/logo.svg?v=86eebf87bfc1">
-  <link rel="stylesheet" href="styles.css?v=066d64641b59">
+  <link rel="stylesheet" href="styles.css?v=4ece15fcfc99">
   <script defer src="assets/glyphs.js?v=2e8b3d39986b"></script>
   <script defer src="music.js?v=7e16c892d3b9"></script>
-  <script defer src="app.js?v=229bfb5164f1"></script>
+  <script defer src="app.js?v=2b19d495edb3"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -100,6 +100,7 @@
               <sup id="fraction"></sup>
               <span id="chordNotes"></span>
               <sub id="octave"></sub>
+              <svg id="keyHint" viewBox="0 0 128 64" aria-hidden="true"></svg>
             </div>
           </div>
         </div>
@@ -130,7 +131,7 @@
       </button>
     </div>
   </main>
-  <footer>&copy; 2026 Sumin Alexey · Версия 2.0 (28.12.2026)</footer>
+  <footer>&copy; 2026–2027 Sumin Alexey · Версия 2.1 (01.01.2027)</footer>
 
   <dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
     <h2 id="welcomeTitle">Перед тренировкой</h2>
@@ -149,6 +150,7 @@
     <h2 id="helpTitle">Как играть</h2>
     <p>Выберите темп, длительности и октавы. Подключите MIDI-клавиатуру кнопкой вверху и разрешите браузеру доступ к ней.</p>
     <p>Нажмите «Старт» или Enter. В скрипичном ключе играйте одну ноту, в басовом — трезвучие. Подсказка появится через 2 секунды.</p>
+    <p>В скрипичном ключе схема справа показывает, какую клавишу нажать в указанной октаве. Нужная клавиша выделена синим, при верном нажатии она становится зелёной.</p>
     <p>Нажмите «Прослушать» или пробел, чтобы услышать ноту или аккорд в выбранном темпе. Повторное нажатие запускает пример сначала. Прослушивание не влияет на счёт.</p>
     <h3>Повтор ×3</h3>
     <p>Включите «Повтор ×3», чтобы сыграть каждое задание трижды. На этапе «Слушай» следите за курсором. Когда появится «Повтори», сыграйте сами. Пробел повторяет пример без расхода попытки.</p>

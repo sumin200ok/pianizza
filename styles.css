@@ -100,6 +100,14 @@ nav { gap: 6px }
 #staff { display: block; width: 100%; aspect-ratio: 2.5; fill: var(--ink) }
 .annotation { position: absolute; top: var(--anchor); transform: translateY(-50%); padding-left: 7px; display: flex; align-items: center; white-space: nowrap; text-align: left; line-height: 1.1 }
 .caption { display: grid; grid-template-columns: max-content max-content; grid-template-rows: 1fr 1fr; align-items: center; gap: 2px 6px }
+.annotation.treble { top: clamp(32px, var(--anchor) + 18px, 100% - 32px) }
+.treble .caption { grid-template-rows: auto auto auto; column-gap: clamp(8px, 2vw, 16px) }
+.treble #name { grid-row: 1 }
+#keyHint { display: none; grid-area: 1 / 2 / 4 / 3; width: clamp(80px, 25vw, 128px); fill: white; stroke: #9daac0; stroke-width: 1.4 }
+.treble #keyHint { display: block }
+#keyHint .black { fill: #28334c; stroke: #28334c }
+#keyHint .target-key { fill: var(--blue); stroke: var(--blue) }
+#keyHint.sounding .target-key { fill: #0c996b; stroke: #0c996b }
 #staff .sounding { fill: #0c996b }
 #symbol:empty, #chordNotes:empty { display: none }
 #symbol { font-size: 2.1rem; letter-spacing: -.04em; font-weight: 700; margin-right: 14px }
