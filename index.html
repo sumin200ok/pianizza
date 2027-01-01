@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pianizza — тренажёр чтения нот</title>
   <link rel="icon" href="assets/logo.svg?v=86eebf87bfc1">
-  <link rel="stylesheet" href="styles.css?v=4ece15fcfc99">
+  <link rel="stylesheet" href="styles.css?v=fd538d04a057">
   <script defer src="assets/glyphs.js?v=2e8b3d39986b"></script>
   <script defer src="music.js?v=7e16c892d3b9"></script>
-  <script defer src="app.js?v=2b19d495edb3"></script>
+  <script defer src="app.js?v=8abbae167cad"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -35,7 +35,7 @@
       <nav aria-label="Устройства и помощь">
         <button id="midi" type="button" aria-label="Подключить MIDI"><svg class="icon"><use href="#piano"/></svg><span>Подключить MIDI</span><strong aria-hidden="true">MIDI</strong></button>
         <span class="divider"></span>
-        <button class="tool" id="toggleKeys" title="Экранная клавиатура" aria-label="Экранная клавиатура" aria-expanded="false" aria-controls="keys"><svg class="icon"><use href="#keyboard"/></svg></button>
+        <button class="tool" id="toggleKeys" title="Экранная клавиатура" aria-label="Экранная клавиатура" aria-expanded="true" aria-controls="keys"><svg class="icon"><use href="#keyboard"/></svg></button>
         <button class="tool" id="volume" title="Выключить звук" aria-label="Выключить звук"><svg class="icon"><use href="#sound"/></svg></button>
         <button class="tool" id="guide" title="Как играть" aria-label="Как играть"><svg class="icon"><use href="#help"/></svg></button>
       </nav>
@@ -100,7 +100,6 @@
               <sup id="fraction"></sup>
               <span id="chordNotes"></span>
               <sub id="octave"></sub>
-              <svg id="keyHint" viewBox="0 0 128 64" aria-hidden="true"></svg>
             </div>
           </div>
         </div>
@@ -111,10 +110,10 @@
           <div class="track"><div id="target"></div><div class="ticks"></div><div id="cursor"></div></div>
           <div class="beats"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></div>
         </div>
+        <div id="keys" role="group" aria-label="Экранная клавиатура"></div>
       </div>
     </section>
     <p id="validation" role="alert" hidden></p>
-    <div id="keys" hidden aria-label="Экранная клавиатура"></div>
     <div class="controls">
       <button id="start" type="button" aria-keyshortcuts="Enter" title="Старт (Enter)">
         <svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Старт</span>
@@ -131,7 +130,7 @@
       </button>
     </div>
   </main>
-  <footer>&copy; 2026–2027 Sumin Alexey · Версия 2.1 (01.01.2027)</footer>
+  <footer>&copy; 2026–2027 Sumin Alexey · Версия 2.2 (01.01.2027)</footer>
 
   <dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
     <h2 id="welcomeTitle">Перед тренировкой</h2>
@@ -150,7 +149,7 @@
     <h2 id="helpTitle">Как играть</h2>
     <p>Выберите темп, длительности и октавы. Подключите MIDI-клавиатуру кнопкой вверху и разрешите браузеру доступ к ней.</p>
     <p>Нажмите «Старт» или Enter. В скрипичном ключе играйте одну ноту, в басовом — трезвучие. Подсказка появится через 2 секунды.</p>
-    <p>В скрипичном ключе схема справа показывает, какую клавишу нажать в указанной октаве. Нужная клавиша выделена синим, при верном нажатии она становится зелёной.</p>
+    <p>На клавиатуре под шкалой подсказка выделяет синим одну или три клавиши. Верно нажатые клавиши становятся зелёными, ошибочные на мгновение вспыхивают красным.</p>
     <p>Нажмите «Прослушать» или пробел, чтобы услышать ноту или аккорд в выбранном темпе. Повторное нажатие запускает пример сначала. Прослушивание не влияет на счёт.</p>
     <h3>Повтор ×3</h3>
     <p>Включите «Повтор ×3», чтобы сыграть каждое задание трижды. На этапе «Слушай» следите за курсором. Когда появится «Повтори», сыграйте сами. Пробел повторяет пример без расхода попытки.</p>
@@ -163,7 +162,7 @@
     <p>Выбранная октава относится к нижней ноте. Нажмите три клавиши вместе или по очереди в любом порядке. Удерживайте зелёные ноты и отпустите лишние клавиши, чтобы запустить курсор.</p>
     <p>Первое отпускание одной из трёх клавиш завершает отсчёт. Отпустите остальные для перехода дальше. Ошибки при сборке одного аккорда засчитываются только один раз.</p>
     <h3>Без MIDI-клавиатуры</h3>
-    <p>Откройте экранные клавиши кнопкой <svg class="icon"><use href="#keyboard"/></svg> или используйте клавиатуру компьютера. Октава выбирается автоматически.</p>
+    <p>Показать или скрыть экранные клавиши можно кнопкой <svg class="icon"><use href="#keyboard"/></svg>. Октава выбирается автоматически.</p>
     <p>Чтобы собрать аккорд мышью, нажимайте экранные клавиши по очереди. Повторный щелчок отпускает клавишу.</p>
     <p>Белые клавиши — A S D F G H J, чёрные — W E T Y U. До♯ и Ре♭ играются одной клавишей W.</p>
     <div class="mapping" aria-label="Клавиши от до до си"></div>

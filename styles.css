@@ -101,13 +101,8 @@ nav { gap: 6px }
 .annotation { position: absolute; top: var(--anchor); transform: translateY(-50%); padding-left: 7px; display: flex; align-items: center; white-space: nowrap; text-align: left; line-height: 1.1 }
 .caption { display: grid; grid-template-columns: max-content max-content; grid-template-rows: 1fr 1fr; align-items: center; gap: 2px 6px }
 .annotation.treble { top: clamp(32px, var(--anchor) + 18px, 100% - 32px) }
-.treble .caption { grid-template-rows: auto auto auto; column-gap: clamp(8px, 2vw, 16px) }
+.treble .caption { grid-template-columns: max-content; grid-template-rows: auto auto auto }
 .treble #name { grid-row: 1 }
-#keyHint { display: none; grid-area: 1 / 2 / 4 / 3; width: clamp(80px, 25vw, 128px); fill: white; stroke: #9daac0; stroke-width: 1.4 }
-.treble #keyHint { display: block }
-#keyHint .black { fill: #28334c; stroke: #28334c }
-#keyHint .target-key { fill: var(--blue); stroke: var(--blue) }
-#keyHint.sounding .target-key { fill: #0c996b; stroke: #0c996b }
 #staff .sounding { fill: #0c996b }
 #symbol:empty, #chordNotes:empty { display: none }
 #symbol { font-size: 2.1rem; letter-spacing: -.04em; font-weight: 700; margin-right: 14px }
@@ -142,14 +137,28 @@ nav { gap: 6px }
 .controls button:disabled { opacity: .5 }
 .controls button:enabled:active { transform: translateY(1px) }
 .running #start { background: #253352; box-shadow: 0 5px 15px #1a284426 }
-#keys, .mapping { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px 4px; max-width: 520px; margin: 18px auto 0 }
-#keys button, .mapping div { grid-row: 2; display: grid; justify-items: center; gap: 4px; padding: 8px 0; font-weight: 550; border: 1px solid var(--border); background: white; border-radius: 9px; box-shadow: 0 3px #dce2ee; touch-action: none }
-#keys .black, .mapping .black { grid-row: 1; background: var(--ink); color: white; border-color: var(--ink); box-shadow: 0 3px #0e162a }
+.mapping { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px 4px; max-width: 520px; margin: 18px auto 0 }
+.mapping div { grid-row: 2; display: grid; justify-items: center; gap: 4px; padding: 8px 0; font-weight: 550; border: 1px solid var(--border); background: white; border-radius: 9px; box-shadow: 0 3px #dce2ee; touch-action: none }
+.mapping .black { grid-row: 1; background: var(--ink); color: white; border-color: var(--ink); box-shadow: 0 3px #0e162a }
 .black kbd { color: #c3cee9 }
 .mapping { font-size: clamp(.75rem, 3.5vw, .9375rem) }
 kbd { font-weight: 550; font-family: inherit; color: #64728e; font-size: .85rem }
-#keys .pressed { background: #dbe5ff; box-shadow: none; transform: translateY(3px) }
-#keys .black.pressed { background: var(--blue); border-color: var(--blue) }
+#keys { position: relative; width: min(100%, 378px); height: clamp(110px, 15vh, 136px); margin: 12px auto 0; background: #a7b3ca; border: 1px solid #a7b3ca; border-radius: 6px; box-shadow: 0 3px 0 #c6cfdf }
+#keys button { position: absolute; top: 0; left: calc(var(--position) * 100% / 7); width: calc(100% / 7); height: 100%; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 5px; font-size: .875rem; font-weight: 600; touch-action: none; border-radius: 4px; --face: white }
+#keys svg { position: absolute; inset: 0 .6px; width: calc(100% - 1.2px); height: 100%; z-index: -1; color: var(--face); fill: currentColor }
+#keys .black { z-index: 1; width: 10%; transform: translateX(-50%); height: 61%; --face: #25314b; color: white; box-shadow: 0 2px 3px #14234045; font-size: .6875rem }
+#keys kbd { font-size: .75rem }
+#keys .target-key { --face: var(--blue); color: white }
+#keys .sounding { --face: #0c9266; color: white }
+#keys :is(.target-key, .sounding) kbd { color: white }
+#keys .pressed::after { content: ""; position: absolute; bottom: 1px; width: 80%; height: 3px; border-radius: 2px; background: #d74257 }
+#keys .pressed.sounding::after { background: #08694b }
+#keys button:focus-visible { outline-offset: -3px }
+@media (min-width: 721px) and (max-height: 820px) {
+  .stage:has(#keys:not([hidden])) { padding-block: 9px 12px }
+  .stage:has(#keys:not([hidden])) .timeline { margin-top: 16px }
+  #keys { margin-top: 8px; height: 104px }
+}
 dialog { width: min(490px, 92%); border: none; border-radius: 20px; padding: 30px; color: var(--ink); box-shadow: 0 20px 70px #11255326 }
 dialog::backdrop { background: #131e3a65 }
 dialog p { color: #4a5873; line-height: 1.5; margin-top: 14px }
@@ -270,7 +279,6 @@ dialog p .icon { vertical-align: middle }
   .choices { gap: 3px }
   .choice span { gap: 2px }
   .clef { gap: 6px }
-  #keys button { font-size: .8rem }
   #name { font-size: 1.125rem }
   .mapping { column-gap: 2px }
 }

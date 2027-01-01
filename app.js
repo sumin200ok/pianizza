@@ -7,7 +7,6 @@ const keys = $("#keys");
 const cursor = $("#cursor");
 const annotation = $(".annotation");
 const caption = $(".caption");
-const keyHint = $("#keyHint");
 const transitionMs = 1500;
 const hintDelayMs = 2000;
 const playNoteButton = $("#playNote");
@@ -94,32 +93,36 @@ function resetChord() {
   chord = note.tones ? {voices: new Map(), mistake: false, scored: false, finished: false} : null;
 }
 
+function keyFor(number) {
+  return keys.children[keyOffsets.indexOf(number % 12)];
+}
+
+function showCaption(visible) {
+  caption.hidden = !visible;
+  for (const key of keys.children) key.classList.remove("target-key");
+  if (visible) for (const pitch of pitches) keyFor(pitch).classList.add("target-key");
+}
+
 function showNote(next) {
   note = next;
   const tones = note.tones || [note];
   pitches = tones.map(music.pitch);
   resetChord();
-  caption.hidden = !!session;
+  showCaption(!session);
   const anchor = music.drawStaff($("#staff"), note);
   annotation.style.left = anchor.x + "%";
   annotation.style.setProperty("--anchor", anchor.y + "%");
   annotation.classList.toggle("chord", !!chord);
   const treble = note.clef === "treble";
   annotation.classList.toggle("treble", treble);
-  keyHint.querySelector(".target-key")?.classList.remove("target-key");
-  if (treble) keyHint.children[keyOffsets.indexOf(pitches[0] % 12)].classList.add("target-key");
   $("#symbol").textContent = note.symbol || "";
   $("#name").textContent = note.name || music.toneName(note);
   $("#chordNotes").textContent = chord ? tones.map(music.toneName).join(" – ") : "";
   for (const key of keys.children) {
+    for (const animation of key.getAnimations({subtree: true})) animation.cancel();
     if (chord) key.setAttribute("aria-pressed", "false");
     else key.removeAttribute("aria-pressed");
   }
-  const flats = tones.some(t => t.accidental < 0);
-  blackKeys.forEach((degree, i) => {
-    keys.children[7 + i].firstChild.textContent = flats
-      ? music.noteName(degree + 1, -1) : music.noteName(degree, 1);
-  });
   $("#octave").textContent = treble ? music.octaves[note.octave].toLowerCase() : music.octaveName(note.octave);
   $("#fraction").textContent = music.fraction(note.duration);
 }
@@ -167,7 +170,7 @@ function nextNote() {
 
 function noteReady() {
   resetTimeline();
-  hintTimer = setTimeout(() => { caption.hidden = false; }, hintDelayMs);
+  hintTimer = setTimeout(() => { showCaption(true); }, hintDelayMs);
   if (repeatButton.getAttribute("aria-pressed") === "true") beginSeries();
 }
 
@@ -412,6 +415,7 @@ function moveCursor(time) {
 }
 
 function markTone(number, active) {
+  keyFor(number).classList.toggle("sounding", active);
   $('#staff [data-pitch="' + number + '"]').classList.toggle("sounding", active);
 }
 
@@ -443,6 +447,7 @@ function press(id, number, velocity, time) {
       attempt.mistake = true;
       if (repeat) showPhase("retry");
     }
+    keyFor(number).querySelector("rect").animate({fill: ["#de4056", "#de4056", "currentColor"]}, 420);
     stage.animate([{backgroundColor:"#ffdadc"}, {backgroundColor:"transparent"}], {duration:520});
     return;
   }
@@ -459,7 +464,7 @@ function press(id, number, velocity, time) {
   if (playing) return;
   stopNoteExample();
   playing = {id, start: time, stop: playTone(number, velocity)};
-  keyHint.classList.add("sounding");
+  keyFor(number).classList.add("sounding");
   updatePlayButton();
   gradePitch();
   moveCursor(time);
@@ -467,7 +472,7 @@ function press(id, number, velocity, time) {
 
 function silence() {
   cancelAnimationFrame(animationId);
-  keyHint.classList.remove("sounding");
+  if (playing && !chord) keyFor(pitches[0]).classList.remove("sounding");
   playing?.stop?.();
   playing = null;
 }
@@ -554,7 +559,7 @@ function toggleGame() {
   if (session) {
     endSeries();
     clearTimeout(hintTimer);
-    caption.hidden = false;
+    showCaption(true);
     noteFade?.cancel();
     noteFade = null;
     session = null;
@@ -674,19 +679,15 @@ keyCodes.forEach((code, i) => {
   const button = document.createElement("button");
   const black = i >= 7;
   const degree = black ? blackKeys[i - 7] : i;
-  // Draw the five black keys over the seven white keys in the same order as the input keys.
-  const rect = document.createElementNS(keyHint.namespaceURI, "rect");
-  rect.setAttribute("x", 1 + degree * 18 + (black ? 12 : 0));
-  rect.setAttribute("y", 1);
-  rect.setAttribute("width", black ? 12 : 18);
-  rect.setAttribute("height", black ? 38 : 62);
-  rect.setAttribute("rx", 2);
-  if (black) rect.classList.add("black");
-  keyHint.append(rect);
-  const label = music.noteName(degree, black ? 1 : 0);
-  button.innerHTML = '<span>' + label + '</span><kbd>' + code.slice(-1) + '</kbd>';
+  const shortcut = document.createElement("kbd");
+  shortcut.textContent = code.slice(-1);
+  button.append(shortcut);
   if (black) button.className = "black";
-  button.style.gridColumn = (degree * 2 + (black ? 2 : 1)) + " / span 2";
+  button.style.setProperty("--position", degree + (black ? 1 : 0));
+  const face = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  face.setAttribute("aria-hidden", "true");
+  face.innerHTML = '<rect width="100%" height="100%" rx="4"/>';
+  button.append(face);
   let pressedChord;
   button.onpointerdown = e => {
     pressedChord = acceptsInput() || chord?.finished ? chord : null;
@@ -714,8 +715,10 @@ keyCodes.forEach((code, i) => {
   if (!keyMapping) return;
   const hint = document.createElement("div");
   hint.className = button.className;
-  hint.style.gridColumn = button.style.gridColumn;
-  hint.innerHTML = button.innerHTML;
+  hint.style.gridColumn = (degree * 2 + (black ? 2 : 1)) + " / span 2";
+  const label = document.createElement("span");
+  label.textContent = music.noteName(degree, black ? 1 : 0);
+  hint.append(label, shortcut.cloneNode(true));
   keyMapping.append(hint);
 });
 

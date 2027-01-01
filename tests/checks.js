@@ -24,10 +24,16 @@ window.addEventListener("load", async () => {
     get("#welcome button").click();
     verify(!get("#welcome").open && !get("#settings").disabled, "Закрытие без старта игры");
     verify(get("#octave").textContent === "первая", "Короткая подпись октавы в скрипичном ключе");
-    const keyHint = get("#keyHint");
+    const keyHint = get("#keys");
+    verify(keyHint.textContent === "ASDFGHJWETYU" && !get("#keys [title]"), "На клавишах только буквы управления");
+    verify(get("#instructions .mapping span").textContent === "До", "В справке остались названия нот");
     verify(keyHint.children.length === 12 && keyHint.querySelectorAll(".black").length === 5, "На схеме одна октава");
     verify(music.octaveName(1) === "контроктава", "Подпись контроктавы");
 
+    get("#toggleKeys").click();
+    verify(keyHint.hidden, "Скрытие клавиатуры");
+    get("#toggleKeys").click();
+    verify(!keyHint.hidden && get("#keys .target-key"), "Возврат клавиатуры с текущей подсказкой");
     const iframe = document.querySelector("iframe");
     const originalWidth = iframe.width;
     for (const width of [320, 351, 375, 381, 481, 671, 720, 721, 960]) {
@@ -55,10 +61,9 @@ window.addEventListener("load", async () => {
         if (clef === "treble") {
           verify(name.left > head.right && name.bottom <= upper.top && upper.bottom <= lower.top
             && name.left === upper.left && name.left === lower.left, context + " три строки подсказки");
-          verify(diagram.left > Math.max(name.right, upper.right, lower.right) && diagram.width > 0
-            && diagram.right <= field.right && Math.min(name.top, diagram.top) >= field.top
-            && Math.max(lower.bottom, diagram.bottom) < get(".timeline").getBoundingClientRect().top,
-            context + " схема справа от текста в пределах поля");
+          verify(diagram.top > get(".timeline").getBoundingClientRect().bottom && diagram.width > 0
+            && diagram.right <= field.right && diagram.left >= field.left && diagram.bottom <= field.bottom,
+            context + " клавиатура под шкалой в пределах поля");
         } else {
           verify(name.left > head.right && Math.abs(middle - (head.top + head.bottom) / 2) < 1, context + " подпись у ноты");
           verify(upper.top < middle && lower.top > middle && upper.left > name.right && lower.left > name.right, context + " индексы");
@@ -67,7 +72,7 @@ window.addEventListener("load", async () => {
       }
       for (const [symbol, octave] of [["Gm", 2], ["Fm", 1], ["Am", 4], ["D", 3]]) {
         frame.showNote(music.triad(symbol, octave, 16));
-        verify(!keyHint.getClientRects().length, "Подсказка аккорда без схемы клавиш");
+        verify(keyHint.querySelectorAll(".target-key").length === 3, "Подсказка трёх клавиш аккорда");
         const label = get(".annotation").getBoundingClientRect();
         const field = get(".stage").getBoundingClientRect();
         verify(label.left > get("#staff [data-pitch]").getBoundingClientRect().right && label.right <= field.right
@@ -257,14 +262,14 @@ window.addEventListener("load", async () => {
     verify(score("exact") === 1 && get("#cursor").style.left === "0%", "Note On с нулевой скоростью");
     verify(examples.length === 2 && !play.disabled, "После смены ноты прослушивание доступно без автовоспроизведения");
     await new Promise(resolve => setTimeout(resolve, 1700));
-    verify(caption.hidden && !keyHint.getClientRects().length, "Текст и схема не появляются раньше времени");
+    verify(caption.hidden && !get("#keys .target-key"), "Текст и схема не появляются раньше времени");
     await new Promise(resolve => setTimeout(resolve, 400));
-    verify(!caption.hidden && keyHint.getClientRects().length, "Подпись и схема видны через 2 секунды после перехода");
+    verify(!caption.hidden && get("#keys .target-key"), "Подпись и схема видны через 2 секунды после перехода");
     verify(examples.length === 2 && !progress(), "Подсказка не запускает воспроизведение");
     send(0x90, 60, 90, 2000);
-    verify(keyHint.classList.contains("sounding"), "Схема отмечает верное нажатие");
+    verify(get("#keys .sounding"), "Схема отмечает верное нажатие");
     send(0x80, 60, 0, 2180);
-    verify(!keyHint.classList.contains("sounding"), "При отпускании подсветка возвращается к исходной");
+    verify(!get("#keys .sounding"), "При отпускании подсветка возвращается к исходной");
     await finishChange();
     send(0x90, 60, 90, 3000);
     send(0x80, 60, 0, 3800);
@@ -274,7 +279,7 @@ window.addEventListener("load", async () => {
     play.click();
     verify(examples.at(-1).pitch === 61, "Высота примера с диезом");
     send(0x90, 60, 90, 4000);
-    verify(!keyHint.classList.contains("sounding"), "Неверная клавиша не меняет цвет подсказки");
+    verify(!get("#keys .sounding") && get("#keys rect").getAnimations().length, "Вспышка при ошибке");
     send(0x80, 60, 0, 4100);
     verify(score("wrong") === 2 && get("#name").textContent === "До♯", "Ошибка не сдвигает четвёртую ноту");
     send(0x90, 61, 90, 4200);
@@ -317,6 +322,7 @@ window.addEventListener("load", async () => {
     const up = (pitch, time, id) => send(0x80, pitch, 0, time, id);
     verify(caption.hidden && get("#symbol").getBoundingClientRect().width > 0, "Сразу видно только буквенное обозначение");
     down(55, 4100);
+    verify(keyHint.children[4].classList.contains("sounding") && !get("#keys .target-key"), "MIDI показывает нажатую ноту до подсказки");
     verify(green() === "55" && exampleChord.every(e => e.stopped) && play.disabled, "Первое нажатие прерывает весь пример");
     up(55, 4200);
     verify(!green() && !score("wrong") && !currentFade() && !play.disabled, "Свободная сборка до запуска");
@@ -355,7 +361,6 @@ window.addEventListener("load", async () => {
     verify(green() === "48" && !voices.at(-1).stopped, "Два источника одного звука");
     send(0xb0, 123, 0, 9050);
     verify(!green() && voices.at(-1).stopped, "Сброс MIDI во время сборки");
-    get("#toggleKeys").click();
     const tap = i => get("#keys").children[i].click();
     [0,2,4].forEach(tap);
     verify(green() === "48,52,55" && score("correct") === 2, "Фиксация экранных клавиш");
@@ -369,7 +374,6 @@ window.addEventListener("load", async () => {
     verify(green() === "53,57,60" && score("correct") === 3, "Фа мажор через границу октавы");
     ["KeyA","KeyF","KeyH"].forEach(keyUp);
     await finishChange();
-    get("#toggleKeys").click();
     get("#start").click();
     get("#treble").click();
     get("#bass").click();
@@ -447,7 +451,6 @@ window.addEventListener("load", async () => {
       await finishChange();
     }
     verify(get("#symbol").textContent === "Cm" && caption.hidden && get("#chordNotes").textContent === "До – Ми♭ – Соль", "До минор между одиночными нотами");
-    get("#toggleKeys").click();
     [0,8,4].forEach(tap);
     verify(green() === "48,51,55" && get("#keys .black.pressed").getAttribute("aria-pressed") === "true", "Экранный Ми-бемоль");
     [4,8,0].forEach(tap);
@@ -455,7 +458,6 @@ window.addEventListener("load", async () => {
     verify(get("#name").textContent === "До♯" && !get("#symbol").textContent && !get("#keys [aria-pressed]"),
       "Четвёртая одиночная нота со знаком после аккорда");
     get("#start").click();
-    get("#toggleKeys").click();
     // Let the real animation clock run to the end of the four-beat scale.
     get("#bpm").value = "300";
     get("#start").click();
@@ -472,7 +474,6 @@ window.addEventListener("load", async () => {
     get("#treble").click();
     get('#durations input[value="1"]').click();
     get('#durations input[value="8"]').click();
-    get("#toggleKeys").click();
     get("#start").click();
     [0,2,4].forEach(tap);
     await new Promise(resolve => setTimeout(resolve, 900));
@@ -487,7 +488,6 @@ window.addEventListener("load", async () => {
     up(55, 21000);
     verify(!currentFade() && !green() && score("correct") === 2 && score("exact") === 2, "Автопереход не дублирует оценки");
     get("#start").click();
-    get("#toggleKeys").click();
     // Keep the real delay between repetitions, but finish demonstrations on demand.
     const repeat = get("#repeat");
     const dots = get("#attempts");
@@ -570,7 +570,7 @@ window.addEventListener("load", async () => {
     frame.Math.random = () => nextTreble.shift() ?? 0;
     await waitPhase("respond");
     down(60, 4000);
-    verify(keyHint.getClientRects().length && keyHint.classList.contains("sounding"), "Подсветка клавиши в режиме повтора");
+    verify(get("#keys .target-key.sounding"), "Подсветка клавиши в режиме повтора");
     up(60, 4200);
     verify(!currentFade() && phase() === "exact" && score("exact") === 1
       && !caption.hidden && !score("late"), "Та же нота и точная длительность на втором повторе");
